@@ -1,0 +1,265 @@
+{
+  "comment": "Conformance vectors for every uac2 library. They were checked by hand, not generated from any implementation.",
+  "q86": [
+    {
+      "db": 0,
+      "raw": "0x0000"
+    },
+    {
+      "db": 6,
+      "raw": "0x0180"
+    },
+    {
+      "db": -6,
+      "raw": "0x3E80"
+    },
+    {
+      "db": -0.5,
+      "raw": "0x3FE0"
+    },
+    {
+      "db": -127,
+      "raw": "0x2040"
+    },
+    {
+      "db": "-inf",
+      "raw": "0x2040"
+    }
+  ],
+  "build": [
+    {
+      "message": "identity_request",
+      "fields": {},
+      "bytes": "F0 7E 00 06 01 F7"
+    },
+    {
+      "message": "edit_buffer_request",
+      "fields": {},
+      "bytes": "F0 52 00 69 29 F7"
+    },
+    {
+      "message": "param_change",
+      "fields": {
+        "section": "0x70",
+        "channel": 0,
+        "param": 0,
+        "value": "0x0000"
+      },
+      "bytes": "F0 52 00 69 31 70 00 00 00 00 F7",
+      "note": "FACTORY RESET, from sendSysexFactoryResetRequest"
+    },
+    {
+      "message": "param_change",
+      "fields": {
+        "section": "0x20",
+        "channel": 0,
+        "param": 3,
+        "value": "0x0001"
+      },
+      "bytes": "F0 52 00 69 31 20 00 03 01 00 F7",
+      "note": "loopback on"
+    },
+    {
+      "message": "param_change",
+      "fields": {
+        "section": "0x20",
+        "channel": 0,
+        "param": 5,
+        "value": "0x3E80"
+      },
+      "bytes": "F0 52 00 69 31 20 00 05 00 7D F7",
+      "note": "mixer input 1 at -6 dB"
+    },
+    {
+      "message": "edit_buffer_dump",
+      "fields": {
+        "units": [
+          {
+            "section": "0x10",
+            "channel": 0,
+            "param": 5,
+            "value": "0x0001"
+          },
+          {
+            "section": "0x20",
+            "channel": 0,
+            "param": 7,
+            "value": "0x0180"
+          }
+        ]
+      },
+      "bytes": "F0 52 00 69 28 02 00 10 00 05 01 00 20 00 07 00 03 F7"
+    },
+    {
+      "message": "meters",
+      "fields": {
+        "values": [
+          "0x0000",
+          "0x2040"
+        ]
+      },
+      "bytes": "F0 52 00 69 2A 00 00 40 40 F7"
+    },
+    {
+      "message": "identity_reply",
+      "fields": {
+        "channel": 0,
+        "manufacturer": "0x52",
+        "family": "0x69",
+        "family_hi": 0,
+        "member": 0,
+        "member_hi": 0,
+        "version": "1.20"
+      },
+      "bytes": "F0 7E 00 06 02 52 69 00 00 00 31 2E 32 30 F7"
+    }
+  ],
+  "parse": [
+    {
+      "bytes": "F0 7E 00 06 02 52 69 00 00 00 31 2E 32 30 F7",
+      "message": "identity_reply",
+      "fields": {
+        "channel": 0,
+        "manufacturer": "0x52",
+        "family": "0x69",
+        "family_hi": 0,
+        "member": 0,
+        "member_hi": 0,
+        "version": "1.20"
+      }
+    },
+    {
+      "bytes": "F0 52 00 69 31 10 01 05 01 00 F7",
+      "message": "param_change",
+      "fields": {
+        "section": "0x10",
+        "channel": 1,
+        "param": 5,
+        "value": "0x0001"
+      }
+    },
+    {
+      "bytes": "F0 52 00 69 28 02 00 10 00 05 01 00 20 00 07 00 03 F7",
+      "message": "edit_buffer_dump",
+      "fields": {
+        "units": [
+          {
+            "section": "0x10",
+            "channel": 0,
+            "param": 5,
+            "value": "0x0001"
+          },
+          {
+            "section": "0x20",
+            "channel": 0,
+            "param": 7,
+            "value": "0x0180"
+          }
+        ]
+      }
+    },
+    {
+      "bytes": "F0 52 00 69 2A 00 00 40 40 00 7D 60 7F 40 40 40 40 40 40 40 40 F7",
+      "message": "meters",
+      "fields": {
+        "values": [
+          "0x0000",
+          "0x2040",
+          "0x3E80",
+          "0x3FE0",
+          "0x2040",
+          "0x2040",
+          "0x2040",
+          "0x2040"
+        ]
+      }
+    },
+    {
+      "bytes": "F0 52 00 69 29 F7",
+      "message": "edit_buffer_request",
+      "fields": {}
+    },
+    {
+      "bytes": "F0 52 00 69 31 10 00 05 F7",
+      "message": null,
+      "why": "truncated"
+    },
+    {
+      "bytes": "F0 52 00 42 31 10 00 05 01 00 F7",
+      "message": null,
+      "why": "another device id"
+    },
+    {
+      "bytes": "F0 52 00 69 28 03 00 10 00 05 01 00 F7",
+      "message": null,
+      "why": "count says 3 units, only 1 present"
+    },
+    {
+      "bytes": "F0 52 00 69 31 10 00 05 01 00 00 F7",
+      "message": null,
+      "why": "trailing byte"
+    }
+  ],
+  "sample_rate": [
+    {
+      "fs_hi": 2,
+      "fs_lo": "0x3B80",
+      "hz": 48000
+    },
+    {
+      "fs_hi": 2,
+      "fs_lo": "0x2C44",
+      "hz": 44100
+    },
+    {
+      "fs_hi": 11,
+      "fs_lo": "0x2E00",
+      "hz": 192000
+    }
+  ],
+  "factory_reset_detection": [
+    {
+      "bytes": "F0 52 00 69 31 70 00 00 00 00 F7",
+      "is_factory_reset": true
+    },
+    {
+      "bytes": "F0 52 00 69 31 20 00 03 01 00 F7",
+      "is_factory_reset": false
+    },
+    {
+      "bytes": "F0 52 00 69 28 01 00 70 00 00 00 00 F7",
+      "is_factory_reset": true
+    }
+  ],
+  "build_errors": [
+    {
+      "message": "param_change",
+      "fields": {
+        "section": "0x80",
+        "channel": 0,
+        "param": 0,
+        "value": 0
+      },
+      "why": "u7 out of range"
+    },
+    {
+      "message": "param_change",
+      "fields": {
+        "section": "0x20",
+        "channel": 0,
+        "param": 3,
+        "value": 16384
+      },
+      "why": "u14 out of range"
+    },
+    {
+      "message": "param_change",
+      "fields": {
+        "section": "0x20",
+        "channel": 0,
+        "param": 3
+      },
+      "why": "missing field"
+    }
+  ]
+}

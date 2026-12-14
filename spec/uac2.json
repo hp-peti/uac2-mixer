@@ -1,0 +1,161 @@
+{
+  "spec_version": 1,
+  "source": "Messages UAC-2 MixEfx exchanges with the device, documented for interoperability. See docs/PROTOCOL.md.",
+
+  "device": {
+    "name": "ZOOM UAC-2",
+    "usb_ids": ["1686:f028", "1686:f029"],
+    "midi_port": {
+      "name_regex": "UAC-2.*Reserved",
+      "fallback_index_among_uac2_ports": 1,
+      "description": "Second MIDI entity of the UAC-2 ('ZOOM UAC-2 Reserved Port'); entity 0 is the DIN MIDI I/O."
+    }
+  },
+
+  "encoding": {
+    "u14": "14-bit value sent as two 7-bit bytes, LSB first: lo = v & 0x7F, hi = (v >> 7) & 0x7F",
+    "q86": {
+      "description": "Level in dB as 14-bit two's complement fixed point with 6 fractional bits: dB = sext14(v) / 64",
+      "total_bits": 14,
+      "fraction_bits": 6,
+      "neg_inf_raw": "0x2040",
+      "neg_inf_db": -127
+    }
+  },
+
+  "message_layout_types": {
+    "const":  "A hex string like \"F0\" or \"F0 7E 00\": these bytes, verbatim. \"$name\" means a byte from 'constants', \"$code\" means the message's own code.",
+    "u7":     "{\"name\": n, \"type\": \"u7\"}: one data byte, 0..127",
+    "u14":    "{\"name\": n, \"type\": \"u14\"}: two data bytes, LSB first: lo = v & 0x7F, hi = (v >> 7) & 0x7F",
+    "ascii":  "{\"name\": n, \"type\": \"ascii\", \"length\": k}: k ASCII characters",
+    "list":   "{\"name\": n, \"type\": \"list\", \"count\": \"u14\" | \"rest\", \"item\": [fields]}: a u14 item count then the items, or items until the closing F7. An item with a single field is a plain value, otherwise an object."
+  },
+
+  "constants": {
+    "manufacturer_id": "0x52",
+    "device_id": "0x69"
+  },
+
+  "messages": {
+    "identity_request": {
+      "direction": "host_to_device",
+      "layout": ["F0 7E 00 06 01 F7"],
+      "description": "MIDI universal identity request."
+    },
+    "identity_reply": {
+      "direction": "device_to_host",
+      "layout": ["F0 7E", {"name": "channel", "type": "u7"}, "06 02", {"name": "manufacturer", "type": "u7"},
+                 {"name": "family", "type": "u7"}, {"name": "family_hi", "type": "u7"},
+                 {"name": "member", "type": "u7"}, {"name": "member_hi", "type": "u7"},
+                 {"name": "version", "type": "ascii", "length": 4}, "F7"],
+      "description": "Identity reply. family = 0x69 for the UAC-2; version is the firmware as ASCII 'x.yz'."
+    },
+    "edit_buffer_request": {
+      "code": "0x29",
+      "direction": "host_to_device",
+      "layout": ["F0", "$manufacturer_id", "00", "$device_id", "$code", "F7"],
+      "description": "Ask the device for an edit_buffer_dump."
+    },
+    "edit_buffer_dump": {
+      "code": "0x28",
+      "direction": "both",
+      "layout": ["F0", "$manufacturer_id", "00", "$device_id", "$code",
+                 {"name": "units", "type": "list", "count": "u14", "item": [
+                   {"name": "section", "type": "u7"}, {"name": "channel", "type": "u7"},
+                   {"name": "param", "type": "u7"}, {"name": "value", "type": "u14"}]},
+                 "F7"],
+      "description": "Full mixer state (device to host), or a bulk write used for MEMORY recall (host to device)."
+    },
+    "meters": {
+      "code": "0x2A",
+      "direction": "device_to_host",
+      "layout": ["F0", "$manufacturer_id", "00", "$device_id", "$code",
+                 {"name": "values", "type": "list", "count": "rest", "item": [{"name": "value", "type": "u14"}]},
+                 "F7"],
+      "description": "Level meters, Q8.6 dB each; see 'meters' for the order."
+    },
+    "param_change": {
+      "code": "0x31",
+      "direction": "both",
+      "layout": ["F0", "$manufacturer_id", "00", "$device_id", "$code",
+                 {"name": "section", "type": "u7"}, {"name": "channel", "type": "u7"},
+                 {"name": "param", "type": "u7"}, {"name": "value", "type": "u14"}, "F7"],
+      "description": "Set one parameter, or the device reporting a change."
+    }
+  },
+
+  "sections": [
+    { "id": "0x10", "key": "input",   "label": "Input preamp" },
+    { "id": "0x20", "key": "mixer",   "label": "Mixer (direct monitor)" },
+    { "id": "0x30", "key": "fx",      "label": "Send effect" },
+    { "id": "0x40", "key": "output",  "label": "Output" },
+    { "id": "0x60", "key": "extra",   "label": "Extra settings (device to host)" },
+    { "id": "0x70", "key": "control", "label": "Control commands (DANGEROUS)" }
+  ],
+
+  "enums": {
+    "fx_type": ["ROOM1", "ROOM2", "HALL1", "HALL2", "PLATE1", "PLATE2", "ECHO1", "ECHO2"]
+  },
+
+  "params": [
+    { "name": "in1.gain",    "section": "0x10", "channel": 0, "param": 0, "type": "int",  "min": 0, "max": 60, "default": 0, "access": "ro",
+      "label": "Input 1 gain", "notes": "The UAC-2 gain knob is analog, so this is probably only reported. MixEfx can send it (verify on hardware)." },
+    { "name": "in1.locut",   "section": "0x10", "channel": 0, "param": 3, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 1 LO CUT" },
+    { "name": "in1.phase",   "section": "0x10", "channel": 0, "param": 4, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 1 phase reverse" },
+    { "name": "in1.phantom", "section": "0x10", "channel": 0, "param": 5, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 1 +48V phantom" },
+    { "name": "in1.hiz",     "section": "0x10", "channel": 0, "param": 7, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 1 Hi-Z" },
+
+    { "name": "in2.gain",    "section": "0x10", "channel": 1, "param": 0, "type": "int",  "min": 0, "max": 60, "default": 0, "access": "ro",
+      "label": "Input 2 gain", "notes": "See in1.gain." },
+    { "name": "in2.locut",   "section": "0x10", "channel": 1, "param": 3, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 2 LO CUT" },
+    { "name": "in2.phase",   "section": "0x10", "channel": 1, "param": 4, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 2 phase reverse" },
+    { "name": "in2.phantom", "section": "0x10", "channel": 1, "param": 5, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 2 +48V phantom" },
+    { "name": "in2.hiz",     "section": "0x10", "channel": 1, "param": 7, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Input 2 Hi-Z" },
+
+    { "name": "mix.pan1",     "section": "0x20", "channel": 0, "param": 0, "type": "int",  "min": 0, "max": 100, "default": 50, "access": "rw", "label": "Mixer input 1 pan", "notes": "0 = L, 50 = C, 100 = R" },
+    { "name": "mix.pan2",     "section": "0x20", "channel": 0, "param": 1, "type": "int",  "min": 0, "max": 100, "default": 50, "access": "rw", "label": "Mixer input 2 pan", "notes": "0 = L, 50 = C, 100 = R" },
+    { "name": "mix.balance",  "section": "0x20", "channel": 0, "param": 2, "type": "int",  "min": 0, "max": 127, "default": 127, "access": "rw", "label": "Mixer balance", "notes": "Stored by MixEfx, but there is no control for it in the UAC-2 view (verify)." },
+    { "name": "mix.loopback", "section": "0x20", "channel": 0, "param": 3, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "LOOPBACK" },
+    { "name": "mix.in1",      "section": "0x20", "channel": 0, "param": 5, "type": "db",   "min": -127, "max": 6, "default": "-inf", "access": "rw", "label": "Mixer input 1 level" },
+    { "name": "mix.in2",      "section": "0x20", "channel": 0, "param": 6, "type": "db",   "min": -127, "max": 6, "default": "-inf", "access": "rw", "label": "Mixer input 2 level" },
+    { "name": "mix.computer", "section": "0x20", "channel": 0, "param": 7, "type": "db",   "min": -127, "max": 6, "default": 0, "access": "rw", "label": "Mixer computer (playback) level" },
+
+    { "name": "fx.send1",   "section": "0x30", "channel": 0, "param": 0, "type": "db",   "min": -127, "max": 0, "default": "-inf", "access": "rw", "label": "Effect send from input 1" },
+    { "name": "fx.send2",   "section": "0x30", "channel": 0, "param": 1, "type": "db",   "min": -127, "max": 0, "default": "-inf", "access": "rw", "label": "Effect send from input 2" },
+    { "name": "fx.send_pc", "section": "0x30", "channel": 0, "param": 2, "type": "db",   "min": -127, "max": 0, "default": "-inf", "access": "rw", "label": "Effect send from computer" },
+    { "name": "fx.on",      "section": "0x30", "channel": 0, "param": 3, "type": "bool", "min": 0, "max": 1, "default": 1, "access": "rw", "label": "Effect on/off" },
+    { "name": "fx.type",    "section": "0x30", "channel": 0, "param": 4, "type": "enum", "enum": "fx_type", "min": 0, "max": 7, "default": 0, "access": "rw", "label": "Effect type" },
+
+    { "name": "out.volume", "section": "0x40", "channel": 0, "param": 0, "type": "db",   "min": -127, "max": 0, "default": 0, "access": "rw", "label": "Output digital level", "notes": "The OUTPUT and PHONES knobs are analog. This is the digital level in the app (verify)." },
+    { "name": "out.mute",   "section": "0x40", "channel": 0, "param": 2, "type": "bool", "min": 0, "max": 1, "default": 0, "access": "rw", "label": "Output mute" },
+
+    { "name": "extra.fs_hi", "section": "0x60", "channel": 0, "param": 0, "type": "raw", "min": 0, "max": 16383, "default": 0, "access": "ro", "label": "Sample rate (high bits)" },
+    { "name": "extra.fs_lo", "section": "0x60", "channel": 0, "param": 1, "type": "raw", "min": 0, "max": 16383, "default": 0, "access": "ro", "label": "Sample rate (low bits)" }
+  ],
+
+  "meters": [
+    { "index": 0, "name": "in1_peak", "label": "Input 1 peak (drives the CLIP LED)" },
+    { "index": 1, "name": "in2_peak", "label": "Input 2 peak (drives the CLIP LED)" },
+    { "index": 2, "name": "in1",      "label": "Input 1 meter" },
+    { "index": 3, "name": "in2",      "label": "Input 2 meter" },
+    { "index": 4, "name": "pc_L",     "label": "Computer playback L" },
+    { "index": 5, "name": "pc_R",     "label": "Computer playback R" },
+    { "index": 6, "name": "out_L",    "label": "Output L" },
+    { "index": 7, "name": "out_R",    "label": "Output R" }
+  ],
+
+  "clip_threshold_db": { "gain_nonzero": -0.25, "gain_zero": -0.45 },
+
+  "sample_rate": {
+    "hi_param": "extra.fs_hi",
+    "lo_param": "extra.fs_lo",
+    "formula": "((hi << 14) & 0x0FFFC000) | lo",
+    "values_hz": [44100, 48000, 88200, 96000, 176400, 192000]
+  },
+
+  "commands": {
+    "factory_reset": { "section": "0x70", "channel": 0, "param": 0, "value": 0, "dangerous": true,
+                       "description": "What MixEfx sends for FACTORY RESET. Never send section 0x70 except deliberately." }
+  },
+  "forbidden_sections": ["0x70"]
+}

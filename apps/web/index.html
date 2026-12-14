@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UAC-2 Mixer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg:#17181b; --panel:#222429; --inset:#1a1c20; --line:#2f3238; --text:#e6e6e6; --dim:#8a8f98;
+    --amber:#f2a33a; --red:#e5484d; --green:#46c26b; --btn:#2d3036; --btnline:#3a3e45;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--text);
+    font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 14px 0; }
+  .status { flex:1; min-width:240px; color:var(--dim); font-size:12px; display:flex; align-items:center; gap:8px; }
+  .grid { display:grid; gap:12px; padding:12px 14px 14px;
+    grid-template-columns: 1.2fr 1fr 1fr; grid-template-areas: "inp comp fx" "mix mix out"; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr 1fr; grid-template-areas: "inp comp" "fx out" "mix mix"; } }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; grid-template-areas: "inp" "comp" "fx" "mix" "out"; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px 12px; min-width:0; }
+  .panel h2 { margin:0 0 8px; font-size:13px; letter-spacing:1px; font-weight:700; }
+  .cap { color:var(--dim); font-size:11px; font-weight:600; letter-spacing:.5px; text-align:center; }
+  .small { color:var(--dim); font-size:11px; }
+  button { background:var(--btn); color:var(--text); border:1px solid var(--btnline); border-radius:6px;
+    padding:6px 10px; font:inherit; cursor:pointer; min-width:64px; }
+  button:hover { border-color:#555b64; }
+  button.on { background:var(--amber); border-color:var(--amber); color:#1a1a1a; font-weight:700; }
+  button.phantom.on, button.mute.on { background:var(--red); border-color:var(--red); color:#fff; }
+  button.danger { color:var(--red); }
+  button.armed { outline:1px solid var(--amber); }
+  button:disabled { color:#5a5f66; cursor:default; }
+  select { background:var(--btn); color:var(--text); border:1px solid var(--btnline); border-radius:6px; padding:5px 8px; font:inherit; }
+  .led { width:10px; height:10px; border-radius:50%; background:#3a3d43; display:inline-block; flex:none; }
+  .led.on.green { background:var(--green); } .led.on.red { background:var(--red); } .led.on.amber { background:var(--amber); }
+  .row { display:flex; gap:10px; align-items:flex-start; }
+  .col { display:flex; flex-direction:column; gap:6px; }
+  .center { justify-content:center; align-items:center; }
+  .spacer { flex:1; }
+  .vline { width:1px; align-self:stretch; background:#33373e; }
+  /* knob */
+  .knob { display:flex; flex-direction:column; align-items:center; gap:2px; width:72px; user-select:none; }
+  .knob svg { width:56px; height:56px; touch-action:none; cursor:ns-resize; }
+  .knob .body { fill:#cfd2d6; stroke:#8d9198; }
+  .knob .track { fill:none; stroke:#3a3d43; stroke-width:4; stroke-linecap:round; }
+  .knob .arc { fill:none; stroke:var(--amber); stroke-width:4; stroke-linecap:round; }
+  .knob .ptr { stroke:#2a2c30; stroke-width:3; stroke-linecap:round; }
+  .knob input { width:56px; text-align:center; background:var(--inset); color:var(--text); border:1px solid #33373e;
+    border-radius:4px; font:11px Menlo, "DejaVu Sans Mono", monospace; padding:2px; }
+  .knob.disabled { opacity:.45; pointer-events:none; }
+  /* meter */
+  .meter { position:relative; display:flex; gap:3px; background:var(--inset); border:1px solid #33373e; border-radius:5px;
+    padding:6px 5px 6px 24px; height:200px; min-height:120px; }
+  .meter .scale { position:absolute; left:2px; top:6px; bottom:6px; width:18px; }
+  .meter .scale span { position:absolute; right:0; transform:translateY(-50%); font-size:9px; color:var(--dim); }
+  .meter .bar { position:relative; width:12px; background:linear-gradient(to top, var(--green) 0%, var(--green) var(--g), var(--amber) var(--g), var(--amber) var(--a), var(--red) var(--a)); }
+  .meter .cover { position:absolute; left:0; right:0; top:0; background:#111215; height:100%; }
+  .meter .peak { position:absolute; left:0; right:0; height:2px; background:var(--text); bottom:-10px; }
+  .fs { display:grid; grid-template-columns:repeat(3, auto); gap:4px 12px; justify-content:center; }
+  .fs div { display:flex; gap:5px; align-items:center; }
+  .note { position:fixed; bottom:10px; left:50%; transform:translateX(-50%); background:#2d3036; border:1px solid var(--btnline);
+    padding:6px 12px; border-radius:6px; opacity:0; transition:opacity .3s; pointer-events:none; }
+  .note.show { opacity:1; }
+  #connectBtn { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="status"><span id="connLed" class="led green"></span><span id="status">Starting…</span></div>
+  <button id="connectBtn">Connect MIDI</button>
+  <button id="refreshBtn" title="Read the full mixer state from the device">Refresh</button>
+  <span class="cap" style="margin-left:12px">MEMORY</span>
+  <button class="mem" data-slot="1" style="min-width:38px">1</button>
+  <button class="mem" data-slot="2" style="min-width:38px">2</button>
+  <button class="mem" data-slot="3" style="min-width:38px">3</button>
+  <button id="storeBtn">Store</button>
+  <button id="resetBtn" class="danger" style="margin-left:12px">Factory reset…</button>
+</header>
+
+<main class="grid">
+  <section class="panel" style="grid-area:inp">
+    <h2>INPUT PREAMP</h2>
+    <div class="row" id="inputs"></div>
+  </section>
+
+  <section class="panel col" style="grid-area:comp">
+    <h2>COMPUTER</h2>
+    <div class="cap">SAMPLE RATE (kHz)</div>
+    <div class="fs" id="fs"></div>
+    <button data-param="mix.loopback" style="padding:9px" title="Send the mix (inputs + computer playback) back to the computer">LOOPBACK</button>
+    <div class="row center"><div id="pcMeter"></div></div>
+    <div class="cap small">L&nbsp; PLAYBACK &nbsp;R</div>
+  </section>
+
+  <section class="panel col" style="grid-area:fx">
+    <h2>EFFECT</h2>
+    <div class="row" style="align-items:center">
+      <button data-param="fx.on">ON</button>
+      <span class="cap">TYPE</span>
+      <select id="fxType" style="flex:1"></select>
+    </div>
+    <div class="cap">MIX LEVEL (send)</div>
+    <div class="row center" id="fxKnobs"></div>
+  </section>
+
+  <section class="panel" style="grid-area:mix">
+    <h2>MIXER &nbsp;<span class="small">(direct monitor)</span></h2>
+    <div class="row center" id="mixer" style="flex-wrap:wrap"></div>
+  </section>
+
+  <section class="panel col" style="grid-area:out">
+    <h2>OUTPUT</h2>
+    <div class="row">
+      <div class="col center"><div id="outMeter"></div><div class="cap small">L&nbsp; OUTPUT &nbsp;R</div></div>
+      <div class="col" style="flex:1; align-items:center">
+        <div id="outKnob"></div>
+        <button data-param="out.mute" class="mute" style="width:100%">MUTE</button>
+        <div class="small" style="margin-top:8px">Phones / Output volume:<br>hardware knobs</div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="note" id="note"></div>
+
+<script src="../../lib/js/uac2-spec.js"></script>
+<script src="../../lib/js/uac2.js"></script>
+<script src="../../lib/js/uac2-transports.js"></script>
+<script>
+"use strict";
+const U = UAC2, { BridgeTransport, WebMidiTransport } = UAC2Transports;
+const { BY_NAME, SETTABLE, keyOf, q86ToDb, dbToQ86 } = U;
+const FX_TYPES = U.FX_TYPE;
+const qs = new URLSearchParams(location.search);
+let token = qs.get("token");
+try { if (token) sessionStorage.setItem("uac2.token", token); else token = sessionStorage.getItem("uac2.token"); } catch (e) {}
+
+/* ============================================================ UI helpers */
+const $ = s => document.querySelector(s);
+const state = {};          // key -> raw
+const controls = {};       // key -> {setRaw, setEnabled}
+const pending = new Map(); // key -> raw
+const lastEdit = {};
+let transport = null, firmware = "", connected = false, storeArmed = false;
+
+function note(t) { const n = $("#note"); n.textContent = t; n.classList.add("show");
+  clearTimeout(note.t); note.t = setTimeout(() => n.classList.remove("show"), 2200); }
+
+function dbSteps(hi) { const s = [-Infinity];
+  for (let x = -60; x < -30; x += 2) s.push(x);
+  for (let x = -30; x < -12; x += 1) s.push(x);
+  for (let x = -12; x <= hi + 1e-9; x += 0.5) s.push(x);
+  return s; }
+const fmtDb = db => db <= -127 ? "-inf" : (db >= 0 ? "+" : "") + db.toFixed(1);
+const fmtPan = v => v === 50 ? "C" : (v < 50 ? `L${50 - v}` : `R${v - 50}`);
+function parsePan(t) { t = t.trim().toUpperCase(); if (t === "C" || t === "0") return 50;
+  const m = /^([LR])(\d+)$/.exec(t); if (m) return Math.max(0, Math.min(100, m[1] === "L" ? 50 - +m[2] : 50 + +m[2]));
+  const n = parseInt(t, 10); if (isNaN(n)) throw new Error("bad pan"); return Math.max(0, Math.min(100, n)); }
+
+function userChanged(key, raw) {
+  state[key] = raw; pending.set(key, raw); lastEdit[key] = performance.now();
+  document.querySelectorAll("button.mem").forEach(b => b.classList.remove("on"));
+}
+function bind(name, ctl) { const p = BY_NAME[name]; controls[p.key] = ctl; return p; }
+
+function polar(cx, cy, r, deg) { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
+function arcPath(cx, cy, r, a0, a1) { const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; }
+
+function makeKnob(name, caption) {
+  const p = BY_NAME[name], isDb = p.type === "db", isPan = name.startsWith("mix.pan");
+  const steps = isDb ? dbSteps(p.max) : null;
+  const N = isDb ? steps.length : (p.max - p.min + 1);
+  const el = document.createElement("div"); el.className = "knob";
+  el.title = `${name}  (section 0x${p.section.toString(16)}, param ${p.param})\nDrag up/down, scroll, or type. Double-click resets.`;
+  el.innerHTML = `<svg viewBox="0 0 64 64"><path class="track" d="${arcPath(32, 32, 27, -135, 135)}"/><path class="arc"/>
+    <circle class="body" cx="32" cy="32" r="20"/><line class="ptr" x1="32" y1="32" x2="32" y2="16"/></svg>
+    <input spellcheck="false"><div class="cap">${caption}</div>`;
+  const svg = el.querySelector("svg"), arc = el.querySelector(".arc"), ptr = el.querySelector(".ptr"), input = el.querySelector("input");
+  let pos = 0, raw = 0;
+  const rawFromPos = i => isDb ? dbToQ86(steps[i]) : p.min + i;
+  const posFromRaw = r => { if (!isDb) return r - p.min; const db = q86ToDb(r); if (db <= -127) return 0;
+    let best = 1; for (let i = 1; i < N; i++) if (Math.abs(steps[i] - db) < Math.abs(steps[best] - db)) best = i; return best; };
+  const text = r => isDb ? fmtDb(q86ToDb(r)) : (isPan ? fmtPan(r) : String(r));
+  function draw() {
+    const a = -135 + 270 * pos / (N - 1);
+    const [x, y] = polar(32, 32, 16, a); ptr.setAttribute("x2", x.toFixed(2)); ptr.setAttribute("y2", y.toFixed(2));
+    const from = isPan ? 0 : -135;
+    arc.setAttribute("d", Math.abs(a - from) < 0.5 ? "" : arcPath(32, 32, 27, Math.min(from, a), Math.max(from, a)));
+  }
+  function setRaw(r, emit = false) { raw = r; pos = posFromRaw(r); draw();
+    if (document.activeElement !== input) input.value = text(r); if (emit) userChanged(p.key, r); }
+  function setPos(i) { i = Math.max(0, Math.min(N - 1, Math.round(i))); if (i === pos) return;
+    pos = i; raw = rawFromPos(i); draw(); input.value = text(raw); userChanged(p.key, raw); }
+  let drag = null;
+  svg.addEventListener("pointerdown", e => { svg.setPointerCapture(e.pointerId); drag = { y: e.clientY, p0: pos }; });
+  svg.addEventListener("pointermove", e => { if (!drag) return; const span = isDb ? 160 : 200;
+    setPos(drag.p0 + (drag.y - e.clientY) * (N - 1) / span * (e.shiftKey ? 0.25 : 1)); });
+  svg.addEventListener("pointerup", () => drag = null);
+  svg.addEventListener("wheel", e => { e.preventDefault(); setPos(pos + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
+  svg.addEventListener("dblclick", () => setRaw(p.default_raw, true));
+  input.addEventListener("keydown", e => { if (e.key !== "Enter") return;
+    try { let r;
+      if (isPan) r = parsePan(input.value);
+      else if (isDb) { const t = input.value.trim().toLowerCase();
+        const db = ["-inf", "inf", "off", "mute"].includes(t) ? -Infinity : parseFloat(t);
+        if (isNaN(db) || db > p.max || (db < -127 && db !== -Infinity)) throw 0; r = dbToQ86(db); }
+      else { r = parseInt(input.value, 10); if (isNaN(r) || r < p.min || r > p.max) throw 0; }
+      input.blur(); setRaw(r, true);
+    } catch (_) { input.value = text(raw); } });
+  input.addEventListener("blur", () => input.value = text(raw));
+  bind(name, { setRaw: r => setRaw(r), setEnabled: on => el.classList.toggle("disabled", !on) });
+  setRaw(p.default_raw);
+  return el;
+}
+
+function makeToggle(btn) {
+  const name = btn.dataset.param, p = BY_NAME[name];
+  btn.title = btn.title || `${name}  (section 0x${p.section.toString(16)}, param ${p.param})`;
+  btn.addEventListener("click", () => { const on = !btn.classList.contains("on"); btn.classList.toggle("on", on); userChanged(p.key, on ? 1 : 0); });
+  bind(name, { setRaw: r => btn.classList.toggle("on", !!r), setEnabled: on => btn.disabled = !on });
+}
+
+const METER_TICKS = [0, -3, -6, -9, -12, -18, -24, -36, -48, -55];
+function meterPos(db) { if (db >= 0) return 1; if (db <= -55) return 0;
+  for (let i = 0; i < METER_TICKS.length - 1; i++) { const a = METER_TICKS[i], b = METER_TICKS[i + 1];
+    if (db <= a && db >= b) return 1 - (i + (a - db) / (a - b)) / (METER_TICKS.length - 1); } return 0; }
+const meters = [];
+function makeMeter(host, n, height = 200) {
+  const el = document.createElement("div"); el.className = "meter"; el.style.height = height + "px";
+  el.style.setProperty("--g", (meterPos(-12) * 100) + "%"); el.style.setProperty("--a", (meterPos(-3) * 100) + "%");
+  el.innerHTML = `<div class="scale">${METER_TICKS.map(t => `<span style="top:${(1 - meterPos(t)) * 100}%">${t}</span>`).join("")}</div>`;
+  const bars = [];
+  for (let i = 0; i < n; i++) { const b = document.createElement("div"); b.className = "bar";
+    b.innerHTML = `<div class="cover"></div><div class="peak"></div>`; el.appendChild(b);
+    bars.push({ cover: b.firstChild, peak: b.lastChild, target: -127, shown: -127, pk: -127, pkT: 0 }); }
+  host.appendChild(el);
+  const m = { bars, set(dbs) { const now = performance.now();
+    dbs.forEach((db, i) => { const b = bars[i]; if (!b) return; b.target = db;
+      if (db >= b.pk || now - b.pkT > 1500) { b.pk = db; b.pkT = now; } }); } };
+  meters.push(m); return m;
+}
+let tPrev = performance.now();
+function animate(t) {
+  const dt = (t - tPrev) / 1000; tPrev = t;
+  for (const m of meters) for (const b of m.bars) {
+    b.shown = b.target >= b.shown ? b.target : Math.max(b.target, b.shown - 30 * dt);
+    b.cover.style.height = ((1 - meterPos(b.shown)) * 100) + "%";
+    b.peak.style.bottom = b.pk > -60 ? `calc(${meterPos(b.pk) * 100}% - 1px)` : "-10px";
+  }
+  const now = performance.now();
+  clipLeds.forEach((l, i) => l.classList.toggle("on", now < clipUntil[i]));
+  requestAnimationFrame(animate);
+}
+
+/* ============================================================ build UI */
+const clipLeds = [], clipUntil = [0, 0], inMeters = [], gainLabels = [];
+for (const ch of [0, 1]) { const n = ch + 1;
+  const col = document.createElement("div"); col.className = "col"; col.style.flex = "1";
+  col.innerHTML = `<div class="row" style="align-items:center"><span class="cap">INPUT ${n}</span><span class="spacer"></span>
+      <span class="small">CLIP</span><span class="led red"></span></div>
+    <div class="small gain" title="Reported by the device (the UAC-2 gain knobs are analog)">GAIN —</div>
+    <div class="row"><div class="col" style="flex:1">
+      <button data-param="in${n}.hiz">HI-Z</button><button data-param="in${n}.locut">LO CUT</button>
+      <button data-param="in${n}.phase">PHASE Ø</button><button data-param="in${n}.phantom" class="phantom">+48V</button>
+    </div><div class="mhost"></div></div>`;
+  $("#inputs").appendChild(col);
+  if (ch === 0) { const v = document.createElement("div"); v.className = "vline"; $("#inputs").appendChild(v); }
+  clipLeds.push(col.querySelector(".led")); gainLabels.push(col.querySelector(".gain"));
+  inMeters.push(makeMeter(col.querySelector(".mhost"), 1, 190));
+}
+document.querySelectorAll("button[data-param]").forEach(makeToggle);
+
+const FS = [[44100, "44.1"], [88200, "88.2"], [176400, "176.4"], [48000, "48"], [96000, "96"], [192000, "192"]];
+const fsLeds = {};
+for (const [hz, txt] of FS) { const d = document.createElement("div");
+  d.innerHTML = `<span class="led green"></span><span class="small">${txt}</span>`; fsLeds[hz] = d.firstChild; $("#fs").appendChild(d); }
+const pcMeter = makeMeter($("#pcMeter"), 2, 160);
+
+const sel = $("#fxType");
+FX_TYPES.forEach((t, i) => { const o = document.createElement("option"); o.value = i; o.textContent = t.replace(/(\d)$/, " $1"); sel.appendChild(o); });
+sel.addEventListener("change", () => userChanged(BY_NAME["fx.type"].key, +sel.value));
+bind("fx.type", { setRaw: r => sel.value = r, setEnabled: on => sel.disabled = !on });
+for (const [n, c] of [["fx.send1", "INPUT 1"], ["fx.send2", "INPUT 2"], ["fx.send_pc", "COMPUTER"]]) $("#fxKnobs").appendChild(makeKnob(n, c));
+
+const mixer = $("#mixer");
+for (const n of [1, 2]) { const box = document.createElement("div"); box.className = "col";
+  box.innerHTML = `<div class="cap">INPUT ${n}</div>`; const r = document.createElement("div"); r.className = "row";
+  r.append(makeKnob(`mix.pan${n}`, "PAN"), makeKnob(`mix.in${n}`, "LEVEL")); box.appendChild(r); mixer.appendChild(box);
+  const v = document.createElement("div"); v.className = "vline"; mixer.appendChild(v); }
+{ const box = document.createElement("div"); box.className = "col"; box.innerHTML = `<div class="cap">COMPUTER</div>`;
+  box.appendChild(makeKnob("mix.computer", "LEVEL")); mixer.appendChild(box); }
+
+const outMeter = makeMeter($("#outMeter"), 2, 170);
+$("#outKnob").appendChild(makeKnob("out.volume", "DIGITAL LEVEL"));
+
+function setEnabled(on) {
+  Object.values(controls).forEach(c => c.setEnabled(on));
+  document.querySelectorAll("button.mem, #storeBtn, #refreshBtn").forEach(b => b.disabled = !on);
+}
+setEnabled(false);
+
+/* ============================================================ device logic */
+const sampleRate = () => U.sampleRate(state);
+
+function apply(s, c, p, v) {
+  const key = keyOf(s, c, p); state[key] = v;
+  const edited = lastEdit[key];
+  if (pending.has(key) || (edited !== undefined && performance.now() - edited < 400)) return;   // don't fight the user
+  controls[key] && controls[key].setRaw(v);
+  if (s === 0x10 && p === 0) gainLabels[c].textContent = `GAIN ${v}`;
+  if (s === 0x60) { const fs = sampleRate(); for (const [hz] of FS) fsLeds[hz].classList.toggle("on", fs === hz); }
+}
+
+let portName = "", via = "";
+function updateStatus() {
+  const parts = [connected ? `Connected: ${portName}` : "Not connected — waiting for ZOOM UAC-2 Reserved Port"];
+  if (connected && firmware) parts.push(`firmware ${firmware}`);
+  const fs = sampleRate(); if (connected && fs) parts.push(`${fs / 1000} kHz`);
+  parts.push(`via ${via}`);
+  $("#status").textContent = parts.join("  ·  ");
+  $("#connLed").classList.toggle("on", connected);
+}
+
+function onMessage(d) {
+  const m = U.parse(d);
+  if (m.kind === "meters") {
+    const db = m.values.map(q86ToDb);
+    inMeters[0].set([db[2]]); inMeters[1].set([db[3]]); pcMeter.set(db.slice(4, 6)); outMeter.set(db.slice(6, 8));
+    for (const ch of [0, 1]) if (m.values.length > ch && U.clipActive(m.values[ch], state[BY_NAME[`in${ch + 1}.gain`].key]))
+      clipUntil[ch] = performance.now() + 1000;
+  } else if (m.kind === "param_change") apply(m.section, m.channel, m.param, m.value);
+  else if (m.kind === "edit_buffer_dump") { m.units.forEach(u => apply(u.section, u.channel, u.param, u.value)); updateStatus(); }
+  else if (m.kind === "identity_reply") { firmware = m.version; updateStatus(); }
+}
+
+function onState(ok, port, how) {
+  const was = connected; connected = ok; portName = port; via = how || via;
+  setEnabled(ok); updateStatus();
+  if (ok && !was) { transport.send(U.msgIdentityRequest()); setTimeout(() => transport.send(U.msgDumpRequest()), 150); }
+  if (!ok) meters.forEach(m => m.set([-127, -127]));
+}
+
+setInterval(async () => {
+  if (!pending.size || !transport) return;
+  const items = [...pending]; pending.clear();
+  for (const [key, raw] of items) { const [s, c, p] = key.split(".").map(Number);
+    if (U.spec.forbidden_sections.includes(s)) continue;
+    if (!(await transport.send(U.msgParam(s, c, p, raw)))) { note("Not connected — change not sent"); break; } }
+}, 20);
+
+/* ============================================================ memory, refresh, reset */
+const MEM_KEY = "uac2.memory";
+let memories = {};
+try { memories = JSON.parse(localStorage.getItem(MEM_KEY) || "{}"); } catch (e) { memories = {}; }
+function saveMemories() { try { localStorage.setItem(MEM_KEY, JSON.stringify(memories)); return true; } catch (e) { return false; } }
+$("#storeBtn").addEventListener("click", () => { storeArmed = !storeArmed; $("#storeBtn").classList.toggle("on", storeArmed);
+  document.querySelectorAll("button.mem").forEach(b => b.classList.toggle("armed", storeArmed)); });
+document.querySelectorAll("button.mem").forEach(b => b.addEventListener("click", () => {
+  const slot = b.dataset.slot;
+  if (storeArmed) {
+    memories[slot] = Object.fromEntries(SETTABLE.filter(p => p.key in state).map(p => [p.name, state[p.key]]));
+    note(saveMemories() ? `Stored memory ${slot}` : `Stored memory ${slot} (this browser won't keep it after closing)`);
+    $("#storeBtn").click();
+  } else if (!memories[slot]) { note(`Memory ${slot} is empty — press Store, then ${slot}, to save`); return; }
+  else {
+    for (const [name, raw] of Object.entries(memories[slot])) { const p = BY_NAME[name];
+      if (!p || !SETTABLE.includes(p)) continue; state[p.key] = raw; controls[p.key] && controls[p.key].setRaw(raw); pending.set(p.key, raw); }
+    note(`Recalled memory ${slot}`);
+  }
+  document.querySelectorAll("button.mem").forEach(x => x.classList.toggle("on", x === b && !!memories[slot]));
+}));
+$("#refreshBtn").addEventListener("click", () => transport && transport.send(U.msgDumpRequest()));
+$("#resetBtn").addEventListener("click", async () => {
+  if (!connected) return note("Not connected");
+  if (!confirm("Reset the UAC-2's internal mixer to factory settings?\n\nThis sends the same command as MixEfx's FACTORY RESET. " +
+               "Mixer levels, effect, loopback and input switches return to defaults. Memories in this browser are kept.")) return;
+  await transport.send(U.msgFactoryReset(), true);
+  setTimeout(() => transport.send(U.msgDumpRequest()), 800);
+});
+
+/* ============================================================ start */
+async function chooseTransport() {
+  if (qs.get("mode") !== "webmidi" && await BridgeTransport.detect(token)) return new BridgeTransport(token);
+  return new WebMidiTransport();
+}
+(async () => {
+  requestAnimationFrame(animate);
+  transport = await chooseTransport();
+  via = transport.name;
+  updateStatus();
+  try { await transport.start(onMessage, onState); }
+  catch (e) {
+    $("#status").textContent = "MIDI access was not granted — click Connect MIDI (and allow SysEx)";
+    const b = $("#connectBtn"); b.style.display = "";
+    b.onclick = async () => { try { await transport.start(onMessage, onState); b.style.display = "none"; } catch (e2) { note(String(e2)); } };
+  }
+})();
+window.__uac2 = { state, controls, U };   // for tests/debugging
+</script>
+</body>
+</html>
