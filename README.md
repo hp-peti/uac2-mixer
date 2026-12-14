@@ -106,6 +106,9 @@ sibling Zoom device, is then a spec edit, not a code change.
 
 [MIT](LICENSE).
 
+Much of the code and documentation in this repository was written with an AI assistant (Claude, by
+Anthropic) working under the maintainer's direction.
+
 ## Disclaimer
 
 This is an independent project. It is not affiliated with, endorsed by or supported by ZOOM Corporation.
