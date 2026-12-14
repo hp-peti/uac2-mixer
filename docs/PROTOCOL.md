@@ -14,7 +14,7 @@ systems. The UAC-2 uses SysEx device ID **0x69**.
 
 | | |
 |---|---|
-| Physical | The UAC-2's standard USB-MIDI interface. No vendor-specific USB requests are involved |
+| Physical | The UAC-2's standard USB-MIDI interface. No vendor-specific USB requests are involved, and no ZOOM driver is needed (confirmed on hardware) |
 | Port | The device's **second** MIDI port, named **"ZOOM UAC-2 Reserved Port"**. The first one ("MIDI I/O Port") is the DIN jacks |
 | Messages | SysEx only |
 

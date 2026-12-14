@@ -8,9 +8,9 @@ MixEfx turns out to drive the UAC-2 with plain **MIDI SysEx** on the device's se
 ("ZOOM UAC-2 Reserved Port"). It was documented for interoperability by studying how MixEfx talks
 to the device; see [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-> **Status:** every app is tested against a built-in simulator of the device.
-> It has not yet been checked end to end on real hardware. The open questions are listed in
-> [PROTOCOL.md §6](docs/PROTOCOL.md#6-open-questions-check-on-hardware). Reports from UAC-2 owners are welcome.
+> **Status:** tested on a real UAC-2, and it works without ZOOM's drivers installed.
+> Every app is also tested against a built-in simulator of the device. A few protocol details are still
+> open; see [PROTOCOL.md §6](docs/PROTOCOL.md#6-open-questions-check-on-hardware). Reports from other UAC-2 owners are welcome.
 
 ```
 spec/uac2.json           single source of truth: constants, message layouts, sections, params, meters
@@ -107,7 +107,7 @@ sibling Zoom device, is then a spec edit, not a code change.
 [MIT](LICENSE).
 
 Much of the code and documentation in this repository was written with an AI assistant (Claude, by
-Anthropic) working under the maintainer's direction.
+Anthropic) working under the maintainer's direction, and tested by the maintainer on the hardware.
 
 ## Disclaimer
 
